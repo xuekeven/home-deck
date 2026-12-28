@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0d10;
+  --header-bg: rgba(12, 13, 16, 0.9);
+  --surface: #14161b;
+  --surface-stopped: #111318;
+  --surface-hover: #181b22;
+  --surface-2: #1c1f27;
+  --btn-bg: #1b1e26;
+  --btn-hover: #232732;
+  --track: #232732;
+  --drawer-bg: #13151a;
+  --table-head: #181b22;
+  --subrow-bg: #101216;
+  --input-bg: #0b0c0f;
+  --log-bg: #0a0b0e;
+  --log-text: #c9d1df;
+  --log-warn-bg: rgba(245, 158, 11, 0.12);
+  --log-warn-text: #fde68a;
+  --log-err-bg: rgba(248, 113, 113, 0.12);
+  --log-err-text: #fecaca;
+  --border: #262b36;
+  --border-soft: #1d212a;
+  --border-strong: #343b49;
+  --border-dashed: #2c3342;
+  --text: #eef0f5;
+  --text-2: #b4bac6;
+  --muted: #848c9c;
+  --dim: #5e6573;
+  --accent-green: #4ade80;
+  --accent-amber: #fbbf24;
+  --accent-blue: #38bdf8;
+  --accent-purple: #a78bfa;
+  --accent-red: #f87171;
+  --badge-pm2-text: #7dd3fc;
+  --badge-docker-text: #93c5fd;
+  --badge-systemd-text: #c4b5fd;
+  --badge-user-text: #6ee7b7;
+  --badge-cron-text: #fcd34d;
+  --toast-bg: #1c212c;
+  --toast-err-bg: #2a1719;
+  --toast-err-text: #fecaca;
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --logo-bg: linear-gradient(135deg, #1b2a24, #142230);
+  --logo-bd: rgba(34, 197, 94, 0.4);
+  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+}
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f9;
+  --header-bg: rgba(255, 255, 255, 0.9);
+  --surface: #ffffff;
+  --surface-stopped: #f7f8fb;
+  --surface-hover: #f8fafc;
+  --surface-2: #eef1f6;
+  --btn-bg: #f3f5f9;
+  --btn-hover: #e7ebf2;
+  --track: #e4e8f0;
+  --drawer-bg: #ffffff;
+  --table-head: #f4f6fa;
+  --subrow-bg: #f8fafc;
+  --input-bg: #f8fafc;
+  --log-bg: #f7f9fc;
+  --log-text: #1e293b;
+  --log-warn-bg: rgba(245, 158, 11, 0.14);
+  --log-warn-text: #92400e;
+  --log-err-bg: rgba(239, 68, 68, 0.12);
+  --log-err-text: #991b1b;
+  --border: #dfe4ee;
+  --border-soft: #eaedf3;
+  --border-strong: #c8d0de;
+  --border-dashed: #cbd2df;
+  --text: #0f172a;
+  --text-2: #334155;
+  --muted: #64748b;
+  --dim: #94a3b8;
+  --accent-green: #16a34a;
+  --accent-amber: #b45309;
+  --accent-blue: #0284c7;
+  --accent-purple: #6d28d9;
+  --accent-red: #dc2626;
+  --badge-pm2-text: #0369a1;
+  --badge-docker-text: #1d4ed8;
+  --badge-systemd-text: #6d28d9;
+  --badge-user-text: #047857;
+  --badge-cron-text: #b45309;
+  --toast-bg: #0f172a;
+  --toast-err-bg: #fef2f2;
+  --toast-err-text: #991b1b;
+  --backdrop: rgba(15, 23, 42, 0.32);
+  --logo-bg: linear-gradient(135deg, #dcfce7, #e0f2fe);
+  --logo-bd: rgba(22, 163, 74, 0.35);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-code {
+  font-family: var(--mono);
+}
+
+button {
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 99px;
+}

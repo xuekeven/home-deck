@@ -1,0 +1,66 @@
+# HomeDeck 示例配置文件
+# 复制为 overrides.yaml 后按需修改；overrides.yaml 已被 .gitignore 忽略，不会上传到 GitHub。
+
+host_label: myserver · Ubuntu 24.04
+public_base_url: https://your-host.tailnet.ts.net
+
+# 网络接口与 Mihomo (Clash) API（可选）
+physical_interface: eth0
+tailscale_interface: tailscale0
+tailscale_probe_target: 100.64.0.2:22   # 可选：用于探测 Tailscale 延迟的对端 IP:端口
+mihomo_api_url: http://127.0.0.1:9091
+mihomo_config_path: /path/to/clash-meta/config.yaml
+
+# 多主机列表（可选，不配置则使用内置默认值）
+# hosts:
+#   - id: myserver
+#     label: myserver · Ubuntu 24.04
+#     short_label: myserver
+#     type: local
+#   - id: remote-node
+#     label: remote-node · Ubuntu 24.04
+#     short_label: remote-node
+#     type: ssh
+#     ssh_target: remote-node
+#     public_ip: 1.2.3.4
+#     public_host: example.com
+#     tailscale_ip: 100.64.0.2
+#     tailscale_host: remote-node.tailnet.ts.net
+#     pm2_bin: /home/user/.local/lib/node_modules/pm2/bin/pm2
+
+# 自定义服务显示名、分组、访问地址、标签、受保护标记与重启预警阈值
+services:
+  example-api:
+    label: 示例服务
+    group: app          # app | infra
+    url: https://your-host.tailnet.ts.net/example/
+    cwd: /home/user/repos/example-api
+    tags:
+      - 核心
+    protected: false
+    hidden: false
+    restart_warn_threshold: 5
+
+# 定时任务覆写
+jobs:
+  example-backup:
+    label: 数据库备份
+    description: 每日凌晨自动备份
+    hidden: false
+
+# 安装软件清单覆写（按主机区分）
+software:
+  myserver:
+    example-cli:
+      name: Example CLI
+      category: 工具
+      note: 用途说明
+      hidden: false
+
+# 列表排序（通常由前端「排序」弹窗自动写入）
+orders:
+  myserver:
+    app: []
+    infra: []
+    jobs: []
+    software: []

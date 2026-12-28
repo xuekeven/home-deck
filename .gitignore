@@ -1,0 +1,25 @@
+# Python
+backend/.venv/
+backend/**/__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# Local runtime config & user state (contains host-specific URLs / preferences)
+overrides.yaml
+preferences.json
+
+# Logs / temp / OS
+*.log
+*.tmp
+.env
+.env.*
+.DS_Store
+.vscode/
+.idea/
