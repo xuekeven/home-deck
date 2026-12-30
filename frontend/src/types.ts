@@ -190,5 +190,9 @@ export interface UiPreferences {
   infra_col_widths?: number[];
   jobs_col_widths?: number[];
   software_col_widths?: number[];
+  app_col_order?: string[];
+  infra_col_order?: string[];
+  jobs_col_order?: string[];
+  software_col_order?: string[];
   software_categories?: string[];
 }

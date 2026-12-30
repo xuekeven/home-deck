@@ -19,11 +19,14 @@ from .config import (
     HOME_DIR,
     PM2_NODE,
     PM2_SCRIPT,
+    REPO_ROOT,
     REPOS_DIR,
     SYSTEMD_INFRA_ALLOWLIST,
     load_overrides,
     user_systemd_env,
 )
+
+SERVICE_CACHE_PATH = REPO_ROOT / "service_cache.json"
 
 
 def format_ports(ports: list[int]) -> str:
@@ -88,9 +91,10 @@ def _build_pid_port_map() -> dict[int, set[int]]:
     return mapping
 
 
-def _parse_nginx_config() -> tuple[dict[int, str], list[dict[str, str]]]:
+def _parse_nginx_config() -> tuple[dict[int, str], list[dict[str, str]], dict[str, tuple[str, int]]]:
     routes: dict[int, str] = {}
     proxy_rules: list[dict[str, str]] = []
+    by_name: dict[str, tuple[str, int]] = {}
     seen_rules: set[tuple[str, str]] = set()
     files: list[Path] = []
     sites_dir = Path("/etc/nginx/sites-enabled")
@@ -112,6 +116,7 @@ def _parse_nginx_config() -> tuple[dict[int, str], list[dict[str, str]]]:
         cur_loc: str | None = None
         depth = 0
         loc_depth = -1
+        stem = f.stem.lower()
         for raw in text.splitlines():
             line = raw.split("#", 1)[0].strip()
             if not line:
@@ -134,11 +139,15 @@ def _parse_nginx_config() -> tuple[dict[int, str], list[dict[str, str]]]:
                 prev = routes.get(port)
                 if not prev or (len(cur_loc) < len(prev) and not cur_loc.endswith("static/")):
                     routes[port] = cur_loc
+                if f.parent == snippets_dir:
+                    prev_bn = by_name.get(stem)
+                    if not prev_bn or (len(cur_loc) < len(prev_bn[0]) and not cur_loc.endswith("static/")):
+                        by_name[stem] = (cur_loc, port)
             depth += line.count("{") - line.count("}")
             if loc_depth != -1 and depth < loc_depth:
                 cur_loc = None
                 loc_depth = -1
-    return routes, proxy_rules
+    return routes, proxy_rules, by_name
 
 
 class DiscoveryEngine:
@@ -146,12 +155,42 @@ class DiscoveryEngine:
         self._nginx_mtime = 0.0
         self._nginx_routes: dict[int, str] = {}
         self._nginx_proxy_rules: list[dict[str, str]] = []
+        self._nginx_by_name: dict[str, tuple[str, int]] = {}
         self._last_result: dict[str, Any] | None = None
         self._last_scan_mono = 0.0
         self._docker_mem_cache: dict[str, tuple[float, int]] = {}
         self._last_known_route: dict[str, str] = {}
         self._last_known_ports: dict[str, list[int]] = {}
+        self._load_service_cache()
         self._lock = asyncio.Lock()
+
+    def _load_service_cache(self) -> None:
+        if not SERVICE_CACHE_PATH.exists():
+            return
+        try:
+            raw = json.loads(SERVICE_CACHE_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                r = raw.get("routes")
+                p = raw.get("ports")
+                if isinstance(r, dict):
+                    self._last_known_route = {str(k): str(v) for k, v in r.items() if v}
+                if isinstance(p, dict):
+                    self._last_known_ports = {
+                        str(k): [int(x) for x in v if isinstance(x, int)]
+                        for k, v in p.items()
+                        if isinstance(v, list)
+                    }
+        except Exception:
+            pass
+
+    def _save_service_cache(self) -> None:
+        try:
+            tmp = SERVICE_CACHE_PATH.with_suffix(".json.tmp")
+            payload = {"routes": self._last_known_route, "ports": self._last_known_ports}
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, SERVICE_CACHE_PATH)
+        except Exception:
+            pass
 
     def _get_nginx_routes(self) -> dict[int, str]:
         mtimes: list[float] = []
@@ -164,7 +203,7 @@ class DiscoveryEngine:
                         pass
         max_mt = max(mtimes) if mtimes else 0.0
         if max_mt != self._nginx_mtime or not self._nginx_routes:
-            self._nginx_routes, self._nginx_proxy_rules = _parse_nginx_config()
+            self._nginx_routes, self._nginx_proxy_rules, self._nginx_by_name = _parse_nginx_config()
             self._nginx_mtime = max_mt
         return self._nginx_routes
 
@@ -768,6 +807,7 @@ class DiscoveryEngine:
             raw_services.extend(unstarted_svcs)
 
             all_services: list[dict[str, Any]] = []
+            cache_dirty = False
             for svc in raw_services:
                 ov = svc_ov.get(svc["id"]) or {}
                 if ov.get("hidden"):
@@ -790,7 +830,9 @@ class DiscoveryEngine:
                 svc["tags"] = [str(t).strip() for t in raw_tags if str(t).strip()] if isinstance(raw_tags, list) else []
                 sid = svc["id"]
                 if svc.get("route"):
-                    self._last_known_route[sid] = svc["route"]
+                    if self._last_known_route.get(sid) != svc["route"]:
+                        self._last_known_route[sid] = svc["route"]
+                        cache_dirty = True
                 else:
                     fallback_route = self._last_known_route.get(sid)
                     if not fallback_route and ov.get("url") and public_base and str(ov["url"]).startswith(public_base):
@@ -803,10 +845,20 @@ class DiscoveryEngine:
                                 if loc != "/" and url_path.startswith(loc) and len(loc) > len(matched_loc):
                                     matched_loc = loc
                             fallback_route = matched_loc or url_path
+                    if not fallback_route:
+                        # Fallback: match Nginx snippet filename (e.g. deepseek-harness.conf)
+                        hit = self._nginx_by_name.get(sid.lower())
+                        if hit:
+                            fallback_route = hit[0]
+                            if not svc.get("ports"):
+                                svc["ports"] = [hit[1]]
+                                svc["port_label"] = format_ports([hit[1]])
                     if fallback_route:
                         svc["route"] = fallback_route
                 if svc.get("ports"):
-                    self._last_known_ports[sid] = svc["ports"]
+                    if self._last_known_ports.get(sid) != svc["ports"]:
+                        self._last_known_ports[sid] = svc["ports"]
+                        cache_dirty = True
                 elif svc.get("route"):
                     fb_ports = self._last_known_ports.get(sid)
                     if not fb_ports:
@@ -823,6 +875,8 @@ class DiscoveryEngine:
                 if svc["id"] == "nginx" and self._nginx_proxy_rules:
                     svc["proxy_rules"] = self._nginx_proxy_rules
                 all_services.append(svc)
+            if cache_dirty:
+                self._save_service_cache()
 
             # Sort apps with running first, unstarted near end, stable label order
             order_map = {"running": 0, "errored": 1, "stopped": 2}

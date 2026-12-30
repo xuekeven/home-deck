@@ -14,6 +14,7 @@ frontend/tsconfig.tsbuildinfo
 # Local runtime config & user state (contains host-specific URLs / preferences)
 overrides.yaml
 preferences.json
+service_cache.json
 
 # Logs / temp / OS
 *.log

@@ -5,15 +5,15 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { DetailDrawer, type DrawerTarget } from './components/DetailDrawer';
 import { DiscoveryModal } from './components/DiscoveryModal';
 import { JobEditModal } from './components/JobEditModal';
-import { JobsTable } from './components/JobsTable';
+import { JobsTable, JOBS_DEFAULT_COLUMNS } from './components/JobsTable';
 import { OrderModal } from './components/OrderModal';
 import { ServiceEditModal } from './components/ServiceEditModal';
 import { SectionHeader } from './components/SectionHeader';
-import { ServiceTable } from './components/ServiceTable';
+import { ServiceTable, SERVICE_DEFAULT_COLUMNS, resolveColKeys } from './components/ServiceTable';
 import { SettingsModal } from './components/SettingsModal';
 import { DEFAULT_SOFTWARE_CATEGORIES, SoftwareCategoriesModal } from './components/SoftwareCategoriesModal';
 import { SoftwareEditModal } from './components/SoftwareEditModal';
-import { SoftwareView } from './components/SoftwareView';
+import { SoftwareView, SOFTWARE_DEFAULT_COLUMNS } from './components/SoftwareView';
 import { TelemetrySection } from './components/TelemetrySection';
 import type { DiscoveryResponse, HostInfo, JobItem, ServiceItem, SoftwareItem, SoftwareResponse, TelemetrySnapshot, UiPreferences } from './types';
 
@@ -427,6 +427,34 @@ export default function App() {
     [activeHost, loadDiscovery, notify],
   );
 
+  const handleSaveColOrder = useCallback(
+    async (group: 'app' | 'infra' | 'jobs' | 'software', keys: string[]) => {
+      const defaults =
+        group === 'jobs'
+          ? JOBS_DEFAULT_COLUMNS
+          : group === 'software'
+            ? SOFTWARE_DEFAULT_COLUMNS
+            : SERVICE_DEFAULT_COLUMNS;
+      const orderKey = `${group}_col_order` as const;
+      const widthKey = `${group}_col_widths` as const;
+      const curOrder = resolveColKeys(defaults, prefs[orderKey]);
+      const curWidths = prefs[widthKey];
+      const nextOrder = keys.length > 0 ? resolveColKeys(defaults, keys) : defaults.map((c) => c.id);
+      const widthMap = new Map<string, number>();
+      defaults.forEach((c) => widthMap.set(c.id, c.defaultWidth));
+      if (Array.isArray(curWidths) && curWidths.length === curOrder.length) {
+        curOrder.forEach((k, i) => widthMap.set(k, curWidths[i]));
+      }
+      const nextWidths = nextOrder.map((k) => widthMap.get(k) ?? 120);
+      savePref({
+        [orderKey]: keys.length > 0 ? nextOrder : undefined,
+        [widthKey]: nextWidths,
+      });
+      notify(keys.length > 0 ? '列顺序已保存' : '已恢复默认列序');
+    },
+    [notify, prefs, savePref],
+  );
+
   const allServices = discovery?.services ?? [];
   const allJobs = useMemo(
     () => applyOrder(discovery?.jobs ?? [], discovery?.orders?.jobs),
@@ -692,6 +720,7 @@ export default function App() {
               setSoftwareCollapsed(next);
               savePref({ collapsed_software: next });
             }}
+            colOrder={prefs.software_col_order}
             savedWidths={prefs.software_col_widths}
             onWidthsChange={(w) => savePref({ software_col_widths: w })}
             onEdit={(it) => setEditingSoftware(it)}
@@ -715,6 +744,7 @@ export default function App() {
             {!jobsCollapsed && (
               <JobsTable
                 jobs={visibleJobs}
+                colOrder={prefs.jobs_col_order}
                 savedWidths={prefs.jobs_col_widths}
                 onWidthsChange={(w) => savePref({ jobs_col_widths: w })}
                 onRunJob={handleRunJob}
@@ -753,6 +783,7 @@ export default function App() {
                       variant="app"
                       items={visibleApps}
                       busyIds={busyIds}
+                      colOrder={prefs.app_col_order}
                       savedWidths={prefs.app_col_widths}
                       onWidthsChange={(w) => savePref({ app_col_widths: w })}
                       onAction={(s, a) => runAction(s, a, false)}
@@ -789,6 +820,7 @@ export default function App() {
                       variant="infra"
                       items={visibleInfra}
                       busyIds={busyIds}
+                      colOrder={prefs.infra_col_order}
                       savedWidths={prefs.infra_col_widths}
                       onWidthsChange={(w) => savePref({ infra_col_widths: w })}
                       onAction={(s, a) => runAction(s, a, false)}
@@ -816,6 +848,7 @@ export default function App() {
                 {!jobsCollapsed && (
                   <JobsTable
                     jobs={visibleJobs}
+                    colOrder={prefs.jobs_col_order}
                     savedWidths={prefs.jobs_col_widths}
                     onWidthsChange={(w) => savePref({ jobs_col_widths: w })}
                     onRunJob={handleRunJob}
@@ -899,8 +932,30 @@ export default function App() {
                   }))
                 : appServices
         }
+        columns={
+          orderModalGroup === 'jobs'
+            ? resolveColKeys(JOBS_DEFAULT_COLUMNS, prefs.jobs_col_order).map((k) => {
+                const c = JOBS_DEFAULT_COLUMNS.find((d) => d.id === k)!;
+                return { id: c.id, label: c.label };
+              })
+            : orderModalGroup === 'software'
+              ? resolveColKeys(SOFTWARE_DEFAULT_COLUMNS, prefs.software_col_order).map((k) => {
+                  const c = SOFTWARE_DEFAULT_COLUMNS.find((d) => d.id === k)!;
+                  return { id: c.id, label: c.label };
+                })
+              : orderModalGroup === 'infra'
+                ? resolveColKeys(SERVICE_DEFAULT_COLUMNS, prefs.infra_col_order).map((k) => {
+                    const c = SERVICE_DEFAULT_COLUMNS.find((d) => d.id === k)!;
+                    return { id: c.id, label: c.label };
+                  })
+                : resolveColKeys(SERVICE_DEFAULT_COLUMNS, prefs.app_col_order).map((k) => {
+                    const c = SERVICE_DEFAULT_COLUMNS.find((d) => d.id === k)!;
+                    return { id: c.id, label: c.label };
+                  })
+        }
         onClose={() => setOrderModalGroup(null)}
         onSave={(ids) => handleSaveOrder(orderModalGroup || 'app', ids)}
+        onSaveColumns={(keys) => handleSaveColOrder(orderModalGroup || 'app', keys)}
       />
 
       <ServiceEditModal

@@ -3,9 +3,16 @@ import { Folder, Pencil } from 'lucide-react';
 import { formatCwd } from '../api';
 import type { SoftwareItem } from '../types';
 import { SectionHeader } from './SectionHeader';
+import { resolveColKeys } from './ServiceTable';
 
-const DEFAULT_WIDTHS = [210, 140, 150, 110, 230, 280];
-const MIN_WIDTHS = [130, 90, 90, 84, 120, 120];
+export const SOFTWARE_DEFAULT_COLUMNS = [
+  { id: 'name', label: '软件名称', defaultWidth: 210, minWidth: 130 },
+  { id: 'category', label: '分类', defaultWidth: 140, minWidth: 90 },
+  { id: 'version', label: '版本', defaultWidth: 150, minWidth: 90 },
+  { id: 'status', label: '状态', defaultWidth: 110, minWidth: 84 },
+  { id: 'path', label: '安装路径', defaultWidth: 230, minWidth: 120 },
+  { id: 'note', label: '用途说明', defaultWidth: 280, minWidth: 120 },
+];
 
 interface Props {
   items: SoftwareItem[];
@@ -14,6 +21,7 @@ interface Props {
   search: string;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  colOrder?: string[];
   savedWidths?: number[];
   onWidthsChange?: (widths: number[]) => void;
   onEdit: (item: SoftwareItem) => void;
@@ -47,6 +55,7 @@ export const SoftwareView: React.FC<Props> = ({
   search,
   collapsed = false,
   onToggleCollapse,
+  colOrder,
   savedWidths,
   onWidthsChange,
   onEdit,
@@ -55,11 +64,18 @@ export const SoftwareView: React.FC<Props> = ({
 }) => {
   const [cat, setCat] = useState<string | null>(null);
 
+  const orderedCols = useMemo(() => {
+    const keys = resolveColKeys(SOFTWARE_DEFAULT_COLUMNS, colOrder);
+    return keys.map((k) => SOFTWARE_DEFAULT_COLUMNS.find((c) => c.id === k)!);
+  }, [colOrder]);
+  const defaultWidths = useMemo(() => orderedCols.map((c) => c.defaultWidth), [orderedCols]);
+  const minWidths = useMemo(() => orderedCols.map((c) => c.minWidth), [orderedCols]);
+
   const isValidWidths = (arr: unknown): arr is number[] =>
-    Array.isArray(arr) && arr.length === DEFAULT_WIDTHS.length && arr.every((n) => typeof n === 'number' && n > 40);
+    Array.isArray(arr) && arr.length === defaultWidths.length && arr.every((n) => typeof n === 'number' && n > 40);
 
   const [colWidths, setColWidths] = useState<number[]>(() =>
-    isValidWidths(savedWidths) ? savedWidths : DEFAULT_WIDTHS,
+    isValidWidths(savedWidths) ? savedWidths : defaultWidths,
   );
   const colWidthsRef = useRef<number[]>(colWidths);
   colWidthsRef.current = colWidths;
@@ -77,7 +93,7 @@ export const SoftwareView: React.FC<Props> = ({
     const onMove = (e: MouseEvent) => {
       const d = dragRef.current;
       if (!d) return;
-      const nextW = Math.max(MIN_WIDTHS[d.col], d.startW + (e.clientX - d.startX));
+      const nextW = Math.max(minWidths[d.col], d.startW + (e.clientX - d.startX));
       setColWidths((prev) => {
         const copy = [...prev];
         copy[d.col] = nextW;
@@ -97,7 +113,7 @@ export const SoftwareView: React.FC<Props> = ({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, []);
+  }, [minWidths]);
 
   const startResize = (col: number, e: React.MouseEvent) => {
     e.preventDefault();
@@ -108,8 +124,8 @@ export const SoftwareView: React.FC<Props> = ({
   };
 
   const resetWidths = () => {
-    setColWidths(DEFAULT_WIDTHS);
-    onWidthsChangeRef.current?.(DEFAULT_WIDTHS);
+    setColWidths(defaultWidths);
+    onWidthsChangeRef.current?.(defaultWidths);
   };
 
   const totalWidth = colWidths.reduce((a, b) => a + b, 0);
@@ -197,9 +213,9 @@ export const SoftwareView: React.FC<Props> = ({
               </colgroup>
               <thead>
                 <tr className="bg-[var(--table-head)] text-left text-xs text-[var(--muted)] border-b border-[var(--border-soft)]">
-                  {['软件名称', '分类', '版本', '状态', '安装路径', '用途说明'].map((h, i) => (
-                    <th key={h} className="relative py-3 px-4 font-semibold text-left select-none whitespace-nowrap">
-                      {h}
+                  {orderedCols.map((c, i) => (
+                    <th key={c.id} className="relative py-3 px-4 font-semibold text-left select-none whitespace-nowrap">
+                      {c.label}
                       <div
                         onMouseDown={(e) => startResize(i, e)}
                         onDoubleClick={resetWidths}
@@ -215,9 +231,9 @@ export const SoftwareView: React.FC<Props> = ({
               <tbody>
                 {filtered.map((it) => {
                   const st = statusBadge(it.status);
-                  return (
-                    <tr key={it.id} className="border-b border-[var(--border-soft)] last:border-b-0 hover:bg-white/[0.015]">
-                      <td className="py-3 px-4">
+                  const cells: Record<string, React.ReactNode> = {
+                    name: (
+                      <td key="name" className="py-3 px-4 overflow-hidden">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-[14px] font-semibold text-[var(--text)] truncate" title={it.name}>
                             {it.name}
@@ -231,7 +247,9 @@ export const SoftwareView: React.FC<Props> = ({
                           </button>
                         </div>
                       </td>
-                      <td className="py-3 px-4">
+                    ),
+                    category: (
+                      <td key="category" className="py-3 px-4 overflow-hidden">
                         <span
                           className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${getCatStyle(
                             it.category,
@@ -241,25 +259,40 @@ export const SoftwareView: React.FC<Props> = ({
                           {it.category}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-mono-code text-xs text-[var(--text-2)] num truncate" title={it.version}>
+                    ),
+                    version: (
+                      <td key="version" className="py-3 px-4 font-mono-code text-xs text-[var(--text-2)] num truncate" title={it.version}>
                         {it.version}
                       </td>
-                      <td className="py-3 px-4 text-xs">
+                    ),
+                    status: (
+                      <td key="status" className="py-3 px-4 text-xs overflow-hidden">
                         <span className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${st.text}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
                           {it.status}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
+                    ),
+                    path: (
+                      <td key="path" className="py-3 px-4 overflow-hidden">
                         <div
-                          className="flex items-center gap-1.5 font-mono-code text-xs text-[var(--muted)] max-w-[220px]"
+                          className="flex items-center gap-1.5 font-mono-code text-xs text-[var(--muted)] min-w-0"
                           title={it.path}
                         >
                           <Folder className="w-3 h-3 shrink-0 opacity-75" />
                           <span className="truncate">{formatCwd(it.path)}</span>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-xs text-[var(--text-2)]">{it.note}</td>
+                    ),
+                    note: (
+                      <td key="note" className="py-3 px-4 text-xs text-[var(--text-2)] truncate" title={it.note || undefined}>
+                        {it.note}
+                      </td>
+                    ),
+                  };
+                  return (
+                    <tr key={it.id} className="border-b border-[var(--border-soft)] last:border-b-0 hover:bg-white/[0.015]">
+                      {orderedCols.map((c) => cells[c.id])}
                     </tr>
                   );
                 })}

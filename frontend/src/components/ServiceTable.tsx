@@ -4,10 +4,37 @@ import { formatBytes, formatCwd } from '../api';
 import type { ServiceItem } from '../types';
 import { ServiceCard } from './ServiceCard';
 
+export const SERVICE_DEFAULT_COLUMNS = [
+  { id: 'name', label: '服务名称', defaultWidth: 190, minWidth: 130 },
+  { id: 'status', label: '状态', defaultWidth: 86, minWidth: 72 },
+  { id: 'source', label: '来源', defaultWidth: 94, minWidth: 76 },
+  { id: 'tags', label: '标签', defaultWidth: 132, minWidth: 76 },
+  { id: 'port', label: '端口', defaultWidth: 92, minWidth: 64 },
+  { id: 'route', label: '反代', defaultWidth: 132, minWidth: 80 },
+  { id: 'memory', label: '内存', defaultWidth: 86, minWidth: 68 },
+  { id: 'cwd', label: '代码路径', defaultWidth: 236, minWidth: 120 },
+  { id: 'actions', label: '操作', defaultWidth: 140, minWidth: 110 },
+];
+
+export function resolveColKeys(defaults: Array<{ id: string }>, order?: string[]): string[] {
+  const valid = new Set(defaults.map((c) => c.id));
+  const out: string[] = [];
+  if (order) {
+    for (const k of order) {
+      if (valid.has(k) && !out.includes(k)) out.push(k);
+    }
+  }
+  for (const c of defaults) {
+    if (!out.includes(c.id)) out.push(c.id);
+  }
+  return out;
+}
+
 interface Props {
   variant: 'app' | 'infra';
   items: ServiceItem[];
   busyIds: Record<string, boolean>;
+  colOrder?: string[];
   savedWidths?: number[];
   onWidthsChange?: (widths: number[]) => void;
   onAction: (svc: ServiceItem, action: 'start' | 'stop' | 'restart') => void;
@@ -76,6 +103,7 @@ export const ServiceTable: React.FC<Props> = ({
   variant,
   items,
   busyIds,
+  colOrder,
   savedWidths,
   onWidthsChange,
   onAction,
@@ -83,8 +111,12 @@ export const ServiceTable: React.FC<Props> = ({
   onOpenDrawer,
 }) => {
   const isInfra = variant === 'infra';
-  const defaultWidths = DEFAULT_WIDTHS;
-  const minWidths = MIN_WIDTHS;
+  const orderedCols = React.useMemo(() => {
+    const keys = resolveColKeys(SERVICE_DEFAULT_COLUMNS, colOrder);
+    return keys.map((k) => SERVICE_DEFAULT_COLUMNS.find((c) => c.id === k)!);
+  }, [colOrder]);
+  const defaultWidths = React.useMemo(() => orderedCols.map((c) => c.defaultWidth), [orderedCols]);
+  const minWidths = React.useMemo(() => orderedCols.map((c) => c.minWidth), [orderedCols]);
 
   const isValidWidths = (arr: unknown): arr is number[] =>
     Array.isArray(arr) && arr.length === defaultWidths.length && arr.every((n) => typeof n === 'number' && n > 40);
@@ -140,20 +172,10 @@ export const ServiceTable: React.FC<Props> = ({
     document.body.style.userSelect = 'none';
   };
 
-  const headers: { key: string; label: React.ReactNode }[] = [
-    '服务名称',
-    '状态',
-    '来源',
-    '标签',
-    '端口',
-    '反代',
-    '内存',
-    '代码路径',
-    '操作',
-  ].map((h) =>
-    h === '来源'
+  const headers: { key: string; label: React.ReactNode }[] = orderedCols.map((c) =>
+    c.id === 'source'
       ? {
-          key: h,
+          key: c.id,
           label: (
             <span className="inline-flex items-center gap-1">
               来源
@@ -168,7 +190,7 @@ export const ServiceTable: React.FC<Props> = ({
             </span>
           ),
         }
-      : { key: h, label: h },
+      : { key: c.id, label: c.label },
   );
 
   const totalWidth = colWidths.reduce((a, b) => a + b, 0);
@@ -210,10 +232,9 @@ export const ServiceTable: React.FC<Props> = ({
               const busy = Boolean(busyIds[svc.id]);
               const portText = formatPortCell(svc);
 
-              return (
-                <tr key={svc.id} className="border-b border-[var(--border-soft)] last:border-b-0 hover:bg-white/[0.015]">
-                  {/* Name + Pencil */}
-                  <td className="py-2.5 px-4 overflow-hidden">
+              const cells: Record<string, React.ReactNode> = {
+                name: (
+                  <td key="name" className="py-2.5 px-4 overflow-hidden">
                     <div className="flex items-center gap-1.5 min-w-0">
                       {!isStopped && svc.url ? (
                         <a
@@ -242,9 +263,9 @@ export const ServiceTable: React.FC<Props> = ({
                       </button>
                     </div>
                   </td>
-
-                  {/* Status */}
-                  <td className="py-2.5 px-4 text-xs overflow-hidden">
+                ),
+                status: (
+                  <td key="status" className="py-2.5 px-4 text-xs overflow-hidden">
                     {isStopped ? (
                       <span className="inline-flex items-center gap-1.5 text-[var(--muted)] whitespace-nowrap">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#646b78]" />
@@ -262,9 +283,9 @@ export const ServiceTable: React.FC<Props> = ({
                       </span>
                     )}
                   </td>
-
-                  {/* Source */}
-                  <td className="py-2.5 px-4 overflow-hidden">
+                ),
+                source: (
+                  <td key="source" className="py-2.5 px-4 overflow-hidden">
                     <span
                       title={
                         svc.source === 'systemd'
@@ -280,9 +301,9 @@ export const ServiceTable: React.FC<Props> = ({
                       {svc.source_label}
                     </span>
                   </td>
-
-                  {/* Tags */}
-                  <td className="py-2.5 px-4 overflow-hidden">
+                ),
+                tags: (
+                  <td key="tags" className="py-2.5 px-4 overflow-hidden">
                     {svc.tags && svc.tags.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {svc.tags.map((tag) => (
@@ -298,30 +319,32 @@ export const ServiceTable: React.FC<Props> = ({
                       <span className="text-xs text-[var(--muted)]">—</span>
                     )}
                   </td>
-
-                  {/* Port */}
+                ),
+                port: (
                   <td
+                    key="port"
                     className="py-2.5 px-4 font-mono-code text-xs text-[var(--text-2)] truncate num"
                     title={portText !== '—' ? portText : undefined}
                   >
                     {portText}
                   </td>
-
-                  {/* Reverse proxy */}
+                ),
+                route: (
                   <td
+                    key="route"
                     className="py-2.5 px-4 font-mono-code text-xs text-[var(--text-2)] truncate"
                     title={svc.route || undefined}
                   >
                     {svc.route || '—'}
                   </td>
-
-                  {/* Memory */}
-                  <td className="py-2.5 px-4 font-mono-code text-xs text-[var(--text-2)] truncate num">
+                ),
+                memory: (
+                  <td key="memory" className="py-2.5 px-4 font-mono-code text-xs text-[var(--text-2)] truncate num">
                     {svc.memory_bytes > 0 ? formatBytes(svc.memory_bytes, 0) : '—'}
                   </td>
-
-                  {/* Code path */}
-                  <td className="py-2.5 px-4 overflow-hidden">
+                ),
+                cwd: (
+                  <td key="cwd" className="py-2.5 px-4 overflow-hidden">
                     <div
                       className="flex items-center gap-1.5 font-mono-code text-xs text-[var(--muted)] min-w-0"
                       title={svc.cwd || '无工作目录'}
@@ -330,9 +353,9 @@ export const ServiceTable: React.FC<Props> = ({
                       <span className="truncate">{formatCwd(svc.cwd)}</span>
                     </div>
                   </td>
-
-                  {/* Actions */}
-                  <td className="py-2.5 px-4">
+                ),
+                actions: (
+                  <td key="actions" className="py-2.5 px-4">
                     <div className="flex items-center justify-start gap-1 -ml-1.5">
                       {isStopped ? (
                         <>
@@ -378,6 +401,12 @@ export const ServiceTable: React.FC<Props> = ({
                       )}
                     </div>
                   </td>
+                ),
+              };
+
+              return (
+                <tr key={svc.id} className="border-b border-[var(--border-soft)] last:border-b-0 hover:bg-white/[0.015]">
+                  {orderedCols.map((c) => cells[c.id])}
                 </tr>
               );
             })}

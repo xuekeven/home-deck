@@ -278,6 +278,10 @@ _ALLOWED_PREF_KEYS = {
     "infra_col_widths",
     "jobs_col_widths",
     "software_col_widths",
+    "app_col_order",
+    "infra_col_order",
+    "jobs_col_order",
+    "software_col_order",
     "software_categories",
 }
 
